@@ -106,6 +106,11 @@
   .break h2{font-size:38px;margin:8px 0}
   .break .count{font-size:30px;font-weight:900;color:#2f7f9f;margin:14px 0}
   .parent-reset{border:0;background:transparent;color:#9db4ba;font-size:12px;font-weight:700;margin-top:12px;text-decoration:underline}
+  .parent-panel{margin-top:14px;background:#ffffffb8;border:2px dashed #cfe3de;border-radius:18px;padding:12px;text-align:center}
+  .parent-panel summary{font-size:13px;font-weight:900;color:#7d9991;cursor:pointer}
+  .parent-panel .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+  .parent-panel button{border:2px solid #cfe3de;background:#fff;border-radius:999px;padding:8px 12px;font-weight:900;color:#4c6b63;font-size:13px}
+  .parent-panel button.done{background:#eafff5;border-color:#4fc79f}
   .big-bread{width:min(78vw,340px);height:auto;margin:8px auto;display:block;filter:drop-shadow(0 10px 14px rgba(120,85,45,.25))}
   .bread-list{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
   .bread-item{background:#ffffffeb;border:3px solid #fff;border-radius:20px;box-shadow:var(--shadow);padding:12px;text-align:center;font-weight:900;color:#8a6435}
@@ -135,6 +140,16 @@
       <button class="parent-reset" id="timerReset">保護者用：タイマーをリセット</button>
       <button class="parent-reset" id="progressReset">保護者用：記録を消す</button>
     </div>
+    <details class="parent-panel">
+      <summary>保護者用：記録の復旧・控え</summary>
+      <p class="note">章のボタンを押すと、その章をクリア済みにできます（もう一度押すと戻ります）。</p>
+      <div class="row" id="restoreRow"></div>
+      <div class="row">
+        <button id="exportBtn">記録を書き出す</button>
+        <label style="border:2px solid #cfe3de;background:#fff;border-radius:999px;padding:8px 12px;font-weight:900;color:#4c6b63;font-size:13px;cursor:pointer">記録を読み込む<input type="file" id="importFile" accept=".json,application/json" hidden></label>
+      </div>
+      <div class="stamp-label" id="parentMsg"></div>
+    </details>
   </section>
 
   <section id="chapterView" class="hidden">
@@ -496,6 +511,36 @@ $("resumeBtn").addEventListener("click",()=>{
   timer = {active:0,warned:false,breakUntil:0}; saveTimer();
   $("breakScreen").classList.add("hidden");
 });
+
+function paintRestore(){
+  $("restoreRow").innerHTML = CHAPTERS.map((ch,i)=>
+    `<button data-restore="${i}" class="${chapterDone(i)?"done":""}">第${i+1}章${chapterDone(i)?" ✓":""}</button>`).join("");
+  document.querySelectorAll("[data-restore]").forEach(btn=>btn.addEventListener("click",()=>{
+    const i = Number(btn.dataset.restore), p = loadProgress();
+    p.chapters[i] = p.chapters[i] || {};
+    const done = chapterDone(i);
+    COURSE_DEFS.forEach(([k])=>{ p.chapters[i][k] = !done; });
+    saveProgress(p); paintHome(); paintRestore();
+    $("parentMsg").textContent = done ? `第${i+1}章を未クリアに戻しました` : `第${i+1}章をクリア済みにしました`;
+  }));
+}
+$("exportBtn").addEventListener("click",()=>{
+  const blob = new Blob([JSON.stringify(loadProgress())],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "shimaenaga-bakery-progress.json"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  $("parentMsg").textContent = "記録ファイルを書き出しました";
+});
+$("importFile").addEventListener("change",e=>{
+  const f = e.target.files[0]; if(!f) return;
+  f.text().then(t=>{
+    const data = JSON.parse(t);
+    if(!data || typeof data.chapters !== "object") throw new Error("bad");
+    saveProgress(data); paintHome(); paintRestore();
+    $("parentMsg").textContent = "記録を読み込みました";
+  }).catch(()=>{ $("parentMsg").textContent = "読み込めませんでした。記録ファイルか確認してください"; });
+});
+paintRestore();
 $("timerReset").addEventListener("click",()=>{
   timer = {active:0,warned:false,breakUntil:0}; saveTimer();
   $("breakScreen").classList.add("hidden"); $("announce").classList.add("hidden");
@@ -503,7 +548,7 @@ $("timerReset").addEventListener("click",()=>{
 $("progressReset").addEventListener("click",()=>{
   if(!confirm("集めたパンと材料スタンプの記録を全部消しますか？")) return;
   try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem(OLD_SAVE_KEY); }catch(e){}
-  paintHome();
+  paintHome(); paintRestore();
 });
 setInterval(()=>{
   if(timer.breakUntil){
