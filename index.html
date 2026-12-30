@@ -145,7 +145,7 @@
       <p class="note">章のボタンを押すと、その章をクリア済みにできます（もう一度押すと戻ります）。</p>
       <div class="row" id="restoreRow"></div>
       <div class="row">
-        <button id="exportBtn">記録を書き出す</button>
+        <button id="exportBtn">記録を送る・書き出す</button>
         <label style="border:2px solid #cfe3de;background:#fff;border-radius:999px;padding:8px 12px;font-weight:900;color:#4c6b63;font-size:13px;cursor:pointer">記録を読み込む<input type="file" id="importFile" accept=".json,application/json" hidden></label>
       </div>
       <div class="stamp-label" id="parentMsg"></div>
@@ -524,12 +524,25 @@ function paintRestore(){
     $("parentMsg").textContent = done ? `第${i+1}章を未クリアに戻しました` : `第${i+1}章をクリア済みにしました`;
   }));
 }
-$("exportBtn").addEventListener("click",()=>{
+$("exportBtn").addEventListener("click",async()=>{
+  const name = "shimaenaga-bakery-progress.json";
   const blob = new Blob([JSON.stringify(loadProgress())],{type:"application/json"});
+  const file = new File([blob],name,{type:"application/json"});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{
+      await navigator.share({files:[file],title:"シマエナガBAKERY 記録"});
+      $("parentMsg").textContent = "記録を送りました（Googleドライブの「アプリ内データバックアップ」へ保存がおすすめ）";
+      return;
+    }catch(e){
+      if(e.name === "AbortError") return;
+      $("parentMsg").textContent = "この画面では保存先を選べなかったよ。iPadのアプリやSafariで押してみてね";
+      return;
+    }
+  }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "shimaenaga-bakery-progress.json"; a.click();
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-  $("parentMsg").textContent = "記録ファイルを書き出しました";
+  $("parentMsg").textContent = "記録ファイルを書き出しました（保存先を選ぶ画面は、iPadのアプリやSafariで出るよ）";
 });
 $("importFile").addEventListener("change",e=>{
   const f = e.target.files[0]; if(!f) return;
